@@ -5,7 +5,12 @@ import sys
 
 import click
 
-from hosts_common import listar_hosts, seleccionar_hosts
+from hosts_common import (
+    listar_hosts,
+    seleccionar_hosts,
+    obtener_group_id,
+    aplicar_acl_host_use_manage,
+)
 
 print()
 print("----------------------------------------------------------")
@@ -55,6 +60,15 @@ fallos = 0
 
 for usuario in USUARIOS:
     print(f"--- {usuario} ---")
+    try:
+        group_id = obtener_group_id(usuario)
+        if not group_id:
+            print(f"  [aviso] no se encontró el grupo de {usuario}")
+            group_id = None
+    except Exception as e:
+        print(f"  [aviso] no se pudo obtener el grupo de {usuario}: {e}")
+        group_id = None
+
     for h in selected:
         print(f"  Añadiendo host {h['id']} ({h['name']}) al datacenter {usuario}...")
         try:
@@ -71,6 +85,15 @@ for usuario in USUARIOS:
         except OSError as e:
             print(f"    ERROR: no se pudo ejecutar onevdc: {e}")
             fallos += 1
+
+        # Reglas de acceso USE+MANAGE a los hosts (se aplican aunque el
+        # host ya estuviera en el datacenter)
+        if group_id:
+            try:
+                aplicar_acl_host_use_manage(group_id, h["id"])
+                print(f"    OK — regla USE+MANAGE aplicada al host {h['id']}")
+            except Exception as e:
+                print(f"    [aviso] no se pudo aplicar la regla de host {h['id']}: {e}")
 
 print()
 print("----------------------------------------------------------")

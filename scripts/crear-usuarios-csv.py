@@ -5,6 +5,7 @@ import os
 import subprocess
 
 from datastores_common import DATASTORES_DEFAULT, parsear_datastores
+from hosts_common import listar_hosts, aplicar_acl_host_use_manage
 
 CSV_DEFAULT = "usuarios.csv"
 
@@ -29,6 +30,12 @@ if not csv_file:
 CSV_PATH = "/data/" + csv_file
 
 try:
+    try:
+        host_por_nombre = {h["name"]: h["id"] for h in listar_hosts()}
+    except RuntimeError as e:
+        print(f"[aviso] no se pudieron listar los hosts para las ACLs: {e}")
+        host_por_nombre = {}
+
     with open(CSV_PATH, newline="") as csvfile:
         reader = csv.DictReader(csvfile)
 
@@ -109,6 +116,19 @@ try:
                     _run("onevdc delgroup default " + usuario)
                     _run("onevdc addhost " + usuario + " 0 opennebula")
                     _run("onevdc addhost " + usuario + " 0 opennebula2")
+
+                    # Reglas de acceso USE+MANAGE a los hosts de la máquina
+                    print(f"  Asignando acceso USE+MANAGE a los hosts de {usuario}...")
+                    for nombre_host in ("opennebula", "opennebula2"):
+                        hid = host_por_nombre.get(nombre_host)
+                        if hid is None:
+                            print(f"    [aviso] no se encontró el host '{nombre_host}'")
+                            continue
+                        try:
+                            aplicar_acl_host_use_manage(group_id, hid)
+                            print(f"    OK — regla de acceso para el host {hid} ({nombre_host})")
+                        except Exception as e:
+                            print(f"    [aviso] error al aplicar la regla de host {nombre_host}: {e}")
                     for ds in datastores:
                         _run("onevdc adddatastore " + usuario + " 0 " + ds)
 

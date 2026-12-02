@@ -10,6 +10,7 @@ from datastores_common import (
     listar_datastores,
     seleccionar_datastores,
 )
+from hosts_common import listar_hosts, aplicar_acl_host_use_manage
 
 print()
 print("------------------------------------")
@@ -64,6 +65,12 @@ selected_ids = [ds["id"] for ds in selected]
 print(f"Datastores seleccionados: {', '.join(selected_ids)}")
 print()
 
+try:
+    host_por_nombre = {h["name"]: h["id"] for h in listar_hosts()}
+except RuntimeError as e:
+    print(f"[aviso] no se pudieron listar los hosts para las ACLs: {e}")
+    host_por_nombre = {}
+
 print(f"Creando el grupo {grupo}...")
 os.system("onegroup create " + grupo)
 os.system("onevdc delgroup default " + grupo)
@@ -96,6 +103,19 @@ for i in range(inicial, final + 1):
     os.system("onevdc delgroup default " + usuario)
     os.system("onevdc addhost " + usuario + " 0 opennebula")
     os.system("onevdc addhost " + usuario + " 0 opennebula2")
+
+    print(f"Asignando acceso USE+MANAGE a los hosts de {usuario}...")
+    for nombre_host in ("opennebula", "opennebula2"):
+        hid = host_por_nombre.get(nombre_host)
+        if hid is None:
+            print(f"  [aviso] no se encontró el host '{nombre_host}'")
+            continue
+        try:
+            aplicar_acl_host_use_manage(group_id, hid)
+            print(f"    OK — regla de acceso para el host {hid} ({nombre_host})")
+        except Exception as e:
+            print(f"  [aviso] error al aplicar la regla de host {nombre_host}: {e}")
+
     print(f"Asignando datastores a {usuario}...")
     for ds in selected:
         os.system("onevdc adddatastore " + usuario + " 0 " + ds["id"])

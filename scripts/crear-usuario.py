@@ -4,6 +4,8 @@ import os
 import click
 import subprocess
 
+from hosts_common import listar_hosts, aplicar_acl_host_use_manage
+
 print()
 print("-------------------------------------------------")
 print("--- Crear un usuario individual de OpenNebula ---")
@@ -60,8 +62,26 @@ os.remove("temp.txt")
 
 os.system("onevdc addgroup " + usuario + " " + usuario)
 os.system("onevdc delgroup default " + usuario)
+try:
+    host_por_nombre = {h["name"]: h["id"] for h in listar_hosts()}
+except RuntimeError as e:
+    print(f"[aviso] no se pudieron listar los hosts para las ACLs: {e}")
+    host_por_nombre = {}
+
 os.system("onevdc addhost " + usuario + " 0 opennebula")
 os.system("onevdc addhost " + usuario + " 0 opennebula2")
+
+print(f"Asignando acceso USE+MANAGE a los hosts de {usuario}...")
+for nombre_host in ("opennebula", "opennebula2"):
+    _hid = host_por_nombre.get(nombre_host)
+    if _hid is None:
+        print(f"  [aviso] no se encontró el host '{nombre_host}'")
+        continue
+    try:
+        aplicar_acl_host_use_manage(group_id, _hid)
+        print(f"  OK — regla de acceso para el host {_hid} ({nombre_host})")
+    except Exception as e:
+        print(f"  [aviso] error al aplicar la regla de host {nombre_host}: {e}")
 os.system("onevdc adddatastore " + usuario + " 0 0")
 os.system("onevdc adddatastore " + usuario + " 0 1")
 os.system("onevdc adddatastore " + usuario + " 0 2")
